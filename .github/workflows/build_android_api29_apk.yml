@@ -1,0 +1,61 @@
+name: Build Android 10 (API 29) APK
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  VCPKG_ROOT: "${{ github.workspace }}/dependencies/vcpkg"
+  VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}/.vcpkg_cache,readwrite"
+
+jobs:
+  build-android-api29:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          submodules: "recursive"
+          fetch-depth: 0
+
+      - name: Install system dependencies
+        run: |
+          sudo apt update -qq
+          sudo apt install -y gettext
+
+      - name: Uncompile message catalogs
+        run: |
+          for mo_file in bin/resources/*/cemu.mo
+          do
+            echo "$mo_file"
+            language_code=$(basename "$(dirname "$mo_file")")
+            po_file="src/android/app/src/main/assets/translations/$language_code/cemu.po"
+            mkdir -p "$(dirname "$po_file")"
+            msgunfmt "$mo_file" -o "$po_file" || echo "Failed to uncompile message catalog from $mo_file"
+          done
+
+      - name: Restore vcpkg binary cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.vcpkg_cache
+          key: vcpkg-android-arm64-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'dependencies/vcpkg_overlay_ports/**') }}
+          restore-keys: |
+            vcpkg-android-arm64-
+
+      - name: Bootstrap vcpkg
+        run: |
+          mkdir -p "${{ github.workspace }}/.vcpkg_cache"
+          bash ./dependencies/vcpkg/bootstrap-vcpkg.sh
+
+      - name: Build APK (API 29 / Android 10)
+        run: |
+          export JAVA_HOME=$JAVA_HOME_21_X64
+          cd ./src/android
+          ./gradlew assembleRelease
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cemu-android10-api29-apk
+          path: ./src/android/app/build/outputs/apk/release/*.apk

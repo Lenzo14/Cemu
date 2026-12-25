@@ -1,6 +1,7 @@
 package info.cemu.cemu.emulation
 
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -148,7 +149,13 @@ class EmulationActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
 
-        inputManager.onResume(display.rotation)
+        val rotation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display.rotation
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.rotation
+        }
+        inputManager.onResume(rotation)
     }
 
     private fun setupHotkeys() {

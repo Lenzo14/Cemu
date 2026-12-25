@@ -248,9 +248,12 @@ void VulkanRenderer::GetDeviceFeatures()
 	/* Get Vulkan features via GetPhysicalDeviceFeatures2 */
 	void* prevStruct = nullptr;
 	VkPhysicalDeviceCustomBorderColorFeaturesEXT bcf{};
-	bcf.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CUSTOM_BORDER_COLOR_FEATURES_EXT;
-	bcf.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CUSTOM_BORDER_COLOR_FEATURES_EXT;
-	prevStruct = &bcf;
+	if (m_featureControl.deviceExtensions.custom_border_color)
+	{
+		bcf.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CUSTOM_BORDER_COLOR_FEATURES_EXT;
+		bcf.pNext = prevStruct;
+		prevStruct = &bcf;
+	}
 
 	VkPhysicalDevicePipelineCreationCacheControlFeaturesEXT pcc{};
 	pcc.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_CREATION_CACHE_CONTROL_FEATURES_EXT;
@@ -258,14 +261,17 @@ void VulkanRenderer::GetDeviceFeatures()
 	prevStruct = &pcc;
 
 	VkPhysicalDevicePresentIdFeaturesKHR pidf{};
-	pidf.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR;
-	pidf.pNext = prevStruct;
-	prevStruct = &pidf;
-
 	VkPhysicalDevicePresentWaitFeaturesKHR pwf{};
-	pwf.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR;
-	pwf.pNext = prevStruct;
-	prevStruct = &pwf;
+	if (m_featureControl.deviceExtensions.present_wait)
+	{
+		pidf.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR;
+		pidf.pNext = prevStruct;
+		prevStruct = &pidf;
+
+		pwf.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR;
+		pwf.pNext = prevStruct;
+		prevStruct = &pwf;
+	}
 
 	VkPhysicalDevicePipelineRobustnessFeaturesEXT pprf{};
 	if (m_featureControl.deviceExtensions.pipeline_robustness)
@@ -627,23 +633,34 @@ VulkanRenderer::VulkanRenderer()
 	deviceFeatures2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
 	vkGetPhysicalDeviceFeatures2(m_physicalDevice, &deviceFeatures2);
 
-	deviceFeatures.independentBlend = VK_TRUE;
+	deviceFeatures.independentBlend = deviceFeatures2.features.independentBlend;
+	if (!deviceFeatures.independentBlend)
+		cemuLog_log(LogType::Force, "Vulkan: independentBlend not supported by driver");
 	deviceFeatures.samplerAnisotropy = m_featureControl.deviceFeatures.sampler_anisotropy;
-	deviceFeatures.imageCubeArray = VK_TRUE;
+	deviceFeatures.imageCubeArray = deviceFeatures2.features.imageCubeArray;
+	if (!deviceFeatures.imageCubeArray)
+		cemuLog_log(LogType::Force, "Vulkan: imageCubeArray not supported by driver");
 	deviceFeatures.geometryShader = m_featureControl.deviceFeatures.geometry_shader;
 	deviceFeatures.logicOp = m_featureControl.deviceFeatures.logic_op;
 	deviceFeatures.occlusionQueryPrecise = m_featureControl.deviceFeatures.occlusion_query_precise;
 	deviceFeatures.depthClamp = m_featureControl.deviceFeatures.depth_clamp;
-	deviceFeatures.depthBiasClamp = VK_TRUE;
+	deviceFeatures.depthBiasClamp = deviceFeatures2.features.depthBiasClamp;
+	if (!deviceFeatures.depthBiasClamp)
+		cemuLog_log(LogType::Force, "Vulkan: depthBiasClamp not supported by driver");
 
 	if (m_featureControl.deviceExtensions.pipeline_robustness)
 	{
 		deviceFeatures.robustBufferAccess = VK_FALSE;
 	}
-	else
+	else if (deviceFeatures2.features.robustBufferAccess)
 	{
 		cemuLog_log(LogType::Force, "VK_EXT_pipeline_robustness not supported. Falling back to robustBufferAccess");
 		deviceFeatures.robustBufferAccess = VK_TRUE;
+	}
+	else
+	{
+		cemuLog_log(LogType::Force, "Neither VK_EXT_pipeline_robustness nor robustBufferAccess supported by driver");
+		deviceFeatures.robustBufferAccess = VK_FALSE;
 	}
 
 	if (m_featureControl.mode.useTFEmulationViaSSBO)
