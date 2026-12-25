@@ -1,6 +1,9 @@
 name: Build Android 10 (API 29) APK
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - android-10-note9
 
 permissions:
   contents: read
